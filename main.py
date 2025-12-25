@@ -8,38 +8,53 @@ import numpy as np
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), 'src')))
 
 from orion.simulation.generator import SignalGenerator
+from orion.perception.features import StatisticalExtractor
+from orion.models.anomaly import IsolationForestDetector
 
 def main():
     print("ORION-MIND System Initializing...")
-    print("Mode: ACTIVE OBSERVATION (SIMULATION)")
-    print("-" * 50)
+    print("Mode: ACTIVE OBSERVATION (PHASE 1 - INTELLIGENCE)")
+    print("-" * 60)
     
-    # Initialize Engine
-    generator = SignalGenerator(window_size=100, random_seed=42)
+    # Initialize Pipeline Components
+    generator = SignalGenerator(window_size=256, random_seed=42)
+    extractor = StatisticalExtractor()
+    detector = IsolationForestDetector(buffer_size=50) # Small buffer for faster startup in demo
     
     # Simulation Loop
     try:
+        step = 0
         while True:
-            # 1. Observation
-            obs = generator.next_observation()
+            # 1. Observation (Raw Data)
+            raw_obs = generator.next_observation()
             
-            # Placeholder for Analysis (Phase 1)
-            signal_mean = np.mean(obs.data)
-            signal_max = np.max(np.abs(obs.data))
+            # 2. Perception (Feature Extraction)
+            feat_obs = extractor.process(raw_obs)
             
-            # Simple threshold logic (Phase 0 placeholder)
-            status = "NOMINAL"
-            if signal_max > 4.0:
-                status = "ANOMALY_DETECTED"
+            # 3. Decision (Anomaly Detection)
+            result = detector.decide(feat_obs)
             
             # Output Log
-            timestamp = obs.metadata['timestamp']
-            print(f"[{timestamp:.2f}s] Signal: {signal_mean:+.3f} | Max: {signal_max:.2f} | Status: {status}")
+            timestamp = raw_obs.metadata['timestamp']
+            status = result['status']
+            score = result['score']
+            decision = result['decision']
             
-            if status == "ANOMALY_DETECTED":
-                print(f"   >>> ALERT! Anomaly detected at {timestamp:.2f}s. GT: {obs.metadata.get('anomaly_injected')}")
+            # Ground Truth Check
+            gt_anomaly = raw_obs.metadata.get('anomaly_injected', 'none')
             
-            time.sleep(0.1) # Simulate real-time delay
+            # Console Output
+            log_msg = f"[{timestamp:06.2f}s] Status: {status:10s} | Score: {score:6.3f} | Decision: {decision}"
+            
+            # Highlight interesting events
+            if decision == "FLAG" or gt_anomaly != 'none':
+                print(log_msg)
+                print(f"      >>> GT: {gt_anomaly} | Features: {np.round(feat_obs.data, 2)}")
+            elif step % 10 == 0: # Heartbeat every 10 steps to reduce spam
+                print(log_msg)
+
+            time.sleep(0.05) # Speed up simulation slightly
+            step += 1
             
     except KeyboardInterrupt:
         print("\nSystem Shutdown.")
